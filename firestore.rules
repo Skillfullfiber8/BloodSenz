@@ -1,39 +1,112 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId}/reports/{reportId} {
+    match /users/{userId} {
       function isOwner() {
         return request.auth != null && request.auth.uid == userId;
       }
 
-      // Client-created records are upload metadata only. Trusted processing
-      // services should write OCR/AI results using the Admin SDK.
+      function hasValidUserKeys() {
+        return request.resource.data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'createdAt',
+          'updatedAt'
+        ]);
+      }
+
       allow read: if isOwner();
+
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly([
-          'id', 'ownerUid', 'storagePath', 'originalFileName',
-          'contentType', 'sizeBytes', 'status', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.id == reportId
-        && request.resource.data.ownerUid == userId
-        && request.resource.data.storagePath is string
-        && request.resource.data.storagePath.matches(
-          'users/' + userId + '/reports/' + reportId + '/[^/]+'
-        )
-        && request.resource.data.originalFileName is string
-        && request.resource.data.originalFileName.size() > 0
-        && request.resource.data.originalFileName.size() <= 180
-        && request.resource.data.contentType in [
-          'application/pdf', 'image/jpeg', 'image/png'
-        ]
-        && request.resource.data.sizeBytes is int
-        && request.resource.data.sizeBytes > 0
-        && request.resource.data.sizeBytes <= 15728640
-        && request.resource.data.status == 'uploaded'
+        && hasValidUserKeys()
+        && request.resource.data.uid == userId
+        && (!('email' in request.resource.data)
+          || request.resource.data.email is string)
+        && (!('displayName' in request.resource.data)
+          || request.resource.data.displayName is string)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
-      allow update: if false;
-      allow delete: if isOwner();
+
+      allow update: if isOwner()
+        && hasValidUserKeys()
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (!('email' in request.resource.data)
+          || request.resource.data.email is string)
+        && (!('displayName' in request.resource.data)
+          || request.resource.data.displayName is string)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+
+      match /reports/{reportId} {
+        function hasValidTopLevelKeys() {
+          return request.resource.data.keys().hasOnly([
+            'id',
+            'ownerUid',
+            'localFileName',
+            'localRelativePath',
+            'originalFileName',
+            'contentType',
+            'sizeBytes',
+            'modelId',
+            'status',
+            'reportType',
+            'laboratoryName',
+            'reportDate',
+            'patientInfo',
+            'extractedTests',
+            'confirmedTests',
+            'aiExplanation',
+            'createdAt',
+            'updatedAt'
+          ]);
+        }
+
+        allow read: if isOwner();
+
+        allow create: if isOwner()
+          && hasValidTopLevelKeys()
+          && request.resource.data.id == reportId
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.localFileName is string
+          && request.resource.data.localFileName.size() > 0
+          && request.resource.data.localRelativePath is string
+          && request.resource.data.localRelativePath.size() > 0
+          && request.resource.data.originalFileName is string
+          && request.resource.data.originalFileName.size() > 0
+          && request.resource.data.originalFileName.size() <= 180
+          && request.resource.data.contentType in [
+            'application/pdf', 'image/jpeg', 'image/png'
+          ]
+          && request.resource.data.sizeBytes is int
+          && request.resource.data.sizeBytes > 0
+          && request.resource.data.sizeBytes <= 15728640
+          && request.resource.data.status in [
+            'extracted', 'confirmed', 'explained'
+          ]
+          && request.resource.data.extractedTests is list
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isOwner()
+          && hasValidTopLevelKeys()
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.localFileName == resource.data.localFileName
+          && request.resource.data.localRelativePath == resource.data.localRelativePath
+          && request.resource.data.originalFileName == resource.data.originalFileName
+          && request.resource.data.contentType == resource.data.contentType
+          && request.resource.data.sizeBytes == resource.data.sizeBytes
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.status in [
+            'extracted', 'confirmed', 'explained'
+          ]
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isOwner();
+      }
     }
   }
 }

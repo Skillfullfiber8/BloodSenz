@@ -1,75 +1,48 @@
-# BloodSenz Starter — Flutter + Firebase
+# BloodSenz starter: Firebase auth, Google Sign-In, report scanning and explainable analysis
 
-This starter is an early prototype scaffold, not a production-ready medical application. It uses Firebase directly from Flutter for authentication, private report-file storage, and report metadata. MongoDB and the Express metadata API have been removed.
+This is an integration starter, not a production-ready medical product. Merge the `lib/` folder into your existing Flutter project. Keep your existing `lib/firebase_options.dart` and ensure `main.dart` initializes Firebase as it already does in your project.
 
-## Architecture
-- **Flutter**: sign-in/registration, dashboard, report upload and report list.
-- **Firebase Authentication**: email/password identity.
-- **Cloud Firestore**: per-user report metadata and status.
-- **Firebase Cloud Storage**: private PDF/image files.
-- **OCR/AI processing**: intentionally not implemented yet. Add a trusted server-side processor or Cloud Functions later; do not let the mobile client write trusted AI/clinical analysis fields.
+## Included
+- Firebase email/password sign-in and sign-up
+- Google Sign-In through Firebase Authentication
+- Sign-out from Firebase and Google
+- Camera/gallery image selection
+- On-device Google ML Kit Latin text recognition
+- Prototype parser for report rows containing a result and two numeric reference bounds
+- Explainable result cards showing extracted value, parsed reference range, below/within/above status, reasoning, and the original source line
 
-## Data model
-Report metadata is stored at `users/{uid}/reports/{reportId}`:
-- `id`, `ownerUid`, `storagePath`
-- `originalFileName`, `contentType`, `sizeBytes`
-- `status` (client upload initially sets `uploaded`)
-- `createdAt`, `updatedAt`
+## Install dependencies
+From your existing Flutter project root, run:
 
-The original file is stored at `users/{uid}/reports/{reportId}/{filename}` in Cloud Storage. Do not store PDF/image bytes in Firestore.
+```cmd
+flutter pub add firebase_core firebase_auth google_sign_in cloud_firestore image_picker google_mlkit_text_recognition
+flutter pub get
+```
 
-## Firebase setup
-1. Create a Firebase project at the Firebase console.
-2. In **Authentication → Sign-in method**, enable **Email/Password**.
-3. Create a **Cloud Firestore** database.
-4. Create/enable **Cloud Storage**.
-5. Install Flutter and make sure `flutter doctor` reports no blocking setup errors.
-6. From `flutter_app`, create a Flutter platform project if needed, or copy these source files into an existing Flutter project.
-7. Install FlutterFire CLI:
-   ```bash
-   dart pub global activate flutterfire_cli
-   ```
-8. Configure the Firebase apps:
-   ```bash
-   flutterfire configure
-   ```
-   This should generate `lib/firebase_options.dart`. The checked-in `lib/firebase_options.dart.example` is only a placeholder; never replace it with invented Firebase IDs or keys.
-9. Apply `firestore.rules` in **Firestore Database → Rules**.
-10. Apply `firebase_storage.rules` in **Storage → Rules**.
-11. From `flutter_app`, run:
-   ```bash
-   flutter pub get
-   flutter analyze
-   flutter run
-   ```
+Merge this bundle's `lib/` directory into your project. Do not overwrite your existing `lib/firebase_options.dart`. Keep your app's current Firebase initialization.
 
-If starting from scratch, run `flutter create bloodsenz` in a separate working folder and merge the provided `pubspec.yaml` and `lib/` into that project. Do not overwrite platform folders in an existing working project without backing them up.
+## Enable Google Sign-In
+1. Open Firebase Console → Authentication → Sign-in method.
+2. Enable **Google** and save.
+3. Open Project settings → Your apps → Android app and register the SHA-1 fingerprint for your debug/release signing key as appropriate.
+4. Ensure the Android package name matches your Firebase Android app (`com.bloodsenz.app` for the described project).
+5. Download/refresh `google-services.json` if Firebase instructs you to, and place it in `android/app/`.
+6. If Google sign-in fails, run `cd android && gradlew signingReport` (from CMD: `gradlew signingReport`) to find the debug SHA-1, register it in Firebase, then retry after a clean rebuild.
 
-## Current prototype behavior
-1. User registers or signs in using Firebase Authentication.
-2. User selects a PDF, JPG, JPEG, or PNG up to 15 MB.
-3. App uploads the file to the user's private Storage path.
-4. App saves the metadata document in the user's Firestore subcollection.
-5. Dashboard streams that user's reports and allows deleting a report.
+## Build and run
+```cmd
+flutter clean
+flutter pub get
+flutter analyze
+flutter run
+```
 
-If metadata creation fails after upload, the app attempts to delete the uploaded file. Deletion is best-effort; production should add a cleanup workflow for orphaned files.
+## How explainable analysis works
+This starter uses deterministic, inspectable rules rather than an LLM making medical decisions. For each simple row that the parser recognizes, the app shows the extracted value, the reference interval parsed from that same line, the resulting status, a short explanation, and the original source line. Always compare the result with the actual report.
 
-## Security and privacy notes
-- Firestore rules restrict access to each authenticated user's own report documents.
-- Storage rules restrict access to the authenticated user's own files and limit size/type.
-- Client-created metadata is limited to upload fields. Firestore updates are disabled in these rules; a trusted backend should later own OCR/AI results and processing status transitions.
-- Rules are a starting point, not a substitute for security review. Test them in the Firebase Emulator Suite before storing real health records.
-- Avoid uploading real patient data during development. Use synthetic/sample reports.
-- Do not put service-account credentials in Flutter or commit them to source control.
-- The current extension/content-type checks are not full file-content malware validation.
-- BloodSenz is not a diagnostic system. Preserve lab-provided values, units, and reference intervals; let users review OCR results, and direct medical concerns to qualified clinicians.
-
-## Suggested next milestones
-1. Configure Firebase and verify registration/sign-in.
-2. Upload a sample PDF/image and confirm metadata appears in Firestore.
-3. Test cross-user access is denied using the Firebase Emulator Suite.
-4. Add robust report deletion/retry handling.
-5. Add OCR extraction and a review/correction screen.
-6. Add plain-language explanations with safety guardrails and a longitudinal timeline.
-7. Before deployment, add privacy notice, consent, retention/deletion controls, monitoring, rate limiting where appropriate, and a security review.
-# BloodSenz
+## Important limitations
+- Prototype parser only: it expects a simple row containing a value and two numeric reference bounds on the same line. Many lab report layouts will not parse correctly.
+- OCR may misread values, decimal points, units, or ranges. Unparsed or ambiguous rows require manual verification; do not treat missing rows as normal.
+- The status only compares a number with the range parsed by the prototype. It is not a diagnosis and does not account for age, sex, pregnancy, fasting status, medications, units conversion, or clinical context.
+- Image reports only; no PDF OCR, report history, or cloud AI integration.
+- Keep report images and extracted health data private. Do not upload them to an AI service without informed consent and a privacy/security review.
